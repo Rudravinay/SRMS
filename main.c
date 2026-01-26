@@ -1,7 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <conio.h>
+
+#ifdef _WIN32
+    #include <conio.h>
+#else
+    #include <termios.h>
+    #include <unistd.h>
+#endif
 
 #define CREDENTIAL_FILE "credentials.txt"
 #define STUDENT_FILE    "students.txt"
@@ -28,7 +34,6 @@ void updateStudent();
 void deleteStudent();
 void inputHidden(char *password, int maxLen);
 
-
 /* ---------------------------------------------------------
    MAIN FUNCTION
 --------------------------------------------------------- */
@@ -44,38 +49,45 @@ int main(void) {
     return 0;
 }
 
-
 /* ---------------------------------------------------------
-   PASSWORD INPUT (MASKED WITH *)
+   PASSWORD INPUT (CROSS PLATFORM)
 --------------------------------------------------------- */
 void inputHidden(char *password, int maxLen) {
     int i = 0;
     char ch;
 
+#ifdef _WIN32
     while (1) {
-        ch = getch();
-
-        if (ch == 13) break;               // Enter
-        if (ch == 8) {                     // Backspace
-            if (i > 0) {
-                i--;
-                printf("\b \b");
-            }
-        } else {
-            if (i < maxLen - 1) {
-                password[i++] = ch;
-                printf("*");
-            }
+        ch = _getch();
+        if (ch == 13) break;          // Enter
+        if (ch == 8 && i > 0) {       // Backspace
+            i--;
+            printf("\b \b");
+        } else if (i < maxLen - 1) {
+            password[i++] = ch;
+            printf("*");
         }
     }
+#else
+    struct termios oldt, newt;
+    tcgetattr(STDIN_FILENO, &oldt);
+    newt = oldt;
+    newt.c_lflag &= ~(ECHO);
+    tcsetattr(STDIN_FILENO, TCSANOW, &newt);
+
+    while ((ch = getchar()) != '\n' && i < maxLen - 1) {
+        password[i++] = ch;
+    }
+
+    tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
+#endif
 
     password[i] = '\0';
     printf("\n");
 }
 
-
 /* ---------------------------------------------------------
-   CREATE / ADD LOGIN CREDENTIALS (EVERY RUN)
+   CREATE CREDENTIALS
 --------------------------------------------------------- */
 void createCredentials() {
     char choice;
@@ -86,7 +98,7 @@ void createCredentials() {
 
     if (choice == 'y' || choice == 'Y') {
         FILE *check = fopen(CREDENTIAL_FILE, "r");
-        int fileExists = (check != NULL);
+        int exists = (check != NULL);
         if (check) fclose(check);
 
         printf("Enter username: ");
@@ -98,32 +110,17 @@ void createCredentials() {
         printf("Enter role (admin/user): ");
         scanf("%s", role);
 
-        FILE *fp;
-        if (fileExists)
-            fp = fopen(CREDENTIAL_FILE, "a");   // append new user
-        else
-            fp = fopen(CREDENTIAL_FILE, "w");   // create new file
-
-        if (!fp) {
-            printf("Error opening credential file!\n");
-            return;
-        }
+        FILE *fp = exists ? fopen(CREDENTIAL_FILE, "a") : fopen(CREDENTIAL_FILE, "w");
+        if (!fp) return;
 
         fprintf(fp, "%s %s %s\n", user, pass, role);
         fclose(fp);
-
         printf("Credentials saved.\n");
     }
 
-    FILE *f = fopen(STUDENT_FILE, "r");
-    if (!f) {
-        f = fopen(STUDENT_FILE, "w");
-        if (f) fclose(f);
-    } else {
-        fclose(f);
-    }
+    FILE *f = fopen(STUDENT_FILE, "a");
+    if (f) fclose(f);
 }
-
 
 /* ---------------------------------------------------------
    LOGIN SYSTEM
