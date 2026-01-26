@@ -132,6 +132,7 @@ int loginSystem() {
     printf("\n============== LOGIN ==============\n");
     printf("Enter username: ");
     scanf("%s", username);
+    while (getchar() != '\n');
 
     printf("Enter password: ");
     inputHidden(password, sizeof(password));
@@ -408,3 +409,4 @@ void deleteStudent() {
         printf("Roll not found.\n");
     }
 }
+
